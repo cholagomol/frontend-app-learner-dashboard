@@ -5,55 +5,206 @@
   }
 }
 
-#recommended-courses-widget {
-  .recommended-course-card {
-    padding: 0 !important; // Reset default card padding to let image stretch edge-to-edge
-    transition: transform 0.2s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.2s ease;
-    border-radius: 8px;
-    overflow: hidden;
-    background-color: #ffffff;
-    border: 1px solid #e2e8f0;
+// "Recommendations for you": a tinted panel with a title, a pill saying why these courses, a list of
+// courses that open one at a time, and a link to the full catalog.
+.kku-reco {
+  background: #f6eeee;
+  border-radius: 24px;
+  padding: 28px 20px 16px;
+  text-align: center;
 
-    // Force cap images to go edge-to-edge
-    .pgn__card-cap-img,
-    img {
-      width: 100% !important;
-      height: auto !important;
-      display: block !important;
-    }
-    
-    &:hover {
-      transform: translateY(-2px);
-      box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -2px rgba(0, 0, 0, 0.05) !important;
-      border-color: #cbd5e1;
+  &.kku-reco-loading {
+    padding: 24px;
+  }
+
+  .kku-reco-title {
+    font-size: 1.375rem;
+    font-weight: 700;
+    color: #111827;
+    margin: 0 0 10px;
+  }
+
+  .kku-reco-pill {
+    display: inline-block;
+    background: var(--pgn-color-primary-base, #990000);
+    color: #fff;
+    font-size: 13px;
+    font-weight: 600;
+    border-radius: 999px;
+    padding: 4px 14px;
+    margin-bottom: 18px;
+  }
+
+  .kku-reco-list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    text-align: left;
+  }
+
+  .kku-reco-item {
+    background: #fff;
+    border-radius: 14px;
+    margin-bottom: 12px;
+    box-shadow: 0 1px 2px rgba(16, 24, 40, .05);
+    overflow: hidden;
+  }
+
+  .kku-reco-head {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    width: 100%;
+    padding: 12px 14px;
+    background: transparent;
+    border: 0;
+    text-align: left;
+    cursor: pointer;
+
+    &:focus-visible {
+      outline: 2px solid var(--pgn-color-primary-base, #990000);
+      outline-offset: -2px;
+      border-radius: 14px;
     }
   }
 
-  .badge-primary {
-    color: #ffffff;
-    font-weight: 500;
-    border-radius: 4px;
+  .kku-reco-thumb {
+    flex: 0 0 72px;
+    width: 72px;
+    height: 44px;
+    border-radius: 8px;
+    overflow: hidden;
+    border: 1px solid #e7e9ee;
+    background: linear-gradient(135deg, #f7e6e6 0%, #f3f4f6 100%);
+
+    img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+    }
+  }
+
+  .kku-reco-name {
+    flex: 1 1 auto;
+    min-width: 0;
+    font-size: 15px;
+    font-weight: 600;
+    line-height: 1.35;
+    color: #111827;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+
+  .kku-reco-chevron {
+    flex: 0 0 auto;
+    color: #4b5563;
+  }
+
+  .kku-reco-body {
+    margin: 0 14px;
+    padding: 12px 0 14px;
+    border-top: 1px solid #eef0f2;
+  }
+
+  .kku-reco-desc {
+    font-size: 13.5px;
+    line-height: 1.5;
+    color: #374151;
+    margin: 0 0 12px;
+  }
+
+  .kku-reco-foot {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+  }
+
+  .kku-reco-meta {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px 14px;
+    font-size: 13px;
+    color: #4b5563;
+
+    span {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+    }
+
+    .pgn__icon {
+      width: 16px;
+      height: 16px;
+    }
+  }
+
+  .kku-reco-cta {
+    border-radius: 999px !important;
+    padding: 7px 18px !important;
+    font-weight: 600;
+    font-size: 14px;
+    margin-left: auto;
+  }
+
+  .kku-reco-explore {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    margin-top: 8px;
+    padding: 8px 12px;
+    font-weight: 600;
+    color: #111827;
+    text-decoration: none;
+
+    .pgn__icon {
+      width: 18px;
+      height: 18px;
+    }
+
+    &:hover {
+      color: var(--pgn-color-primary-base, #990000);
+    }
   }
 }
 
-// Dark mode. The card above is white with a light border whatever the theme, while the theme turns
-// the title and the course code light, so in dark mode they were light text on a white card.
-// Use the same surface and border as the theme's course cards in "My Courses" (its own variables,
-// with the theme's current values as fallbacks).
-[data-paragon-theme-variant='dark'] #recommended-courses-widget {
-  .recommended-course-card {
-    background-color: var(--pgn-color-primary-light, #292a2c);
-    // !important: the card also carries Paragon's .border-light, which sets its colour that way
-    border-color: var(--pgn-color-primary-border, #777792) !important;
+// Dark theme: a dark panel with slightly lighter course rows
+[data-paragon-theme-variant='dark'] .kku-reco {
+  background: #26282b;
 
-    // .text-muted is a mid grey meant for the page background; on the card surface it is too faint
-    .card-text.text-muted {
-      color: #b9c0c4 !important;
-    }
+  .kku-reco-title,
+  .kku-reco-name,
+  .kku-reco-explore {
+    color: #f8f8f8;
+  }
 
-    &:hover {
-      border-color: var(--pgn-color-light-base, #dddfe2) !important;
-      box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.5), 0 4px 6px -2px rgba(0, 0, 0, 0.3) !important;
-    }
+  .kku-reco-pill {
+    background: #aec7f6;
+    color: #112f6b;
+  }
+
+  .kku-reco-item {
+    background: #2f3236;
+  }
+
+  .kku-reco-thumb {
+    border-color: rgba(255, 255, 255, .1);
+  }
+
+  .kku-reco-chevron,
+  .kku-reco-meta {
+    color: #c4c8cc;
+  }
+
+  .kku-reco-desc {
+    color: #d1d5db;
+  }
+
+  .kku-reco-body {
+    border-top-color: rgba(255, 255, 255, .1);
   }
 }

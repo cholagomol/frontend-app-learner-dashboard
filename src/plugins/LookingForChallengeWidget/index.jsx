@@ -3,8 +3,10 @@ import React, { useState, useEffect } from 'react';
 import { getAuthenticatedHttpClient } from '@edx/frontend-platform/auth';
 import { getConfig } from '@edx/frontend-platform';
 import { useIntl } from '@edx/frontend-platform/i18n';
-import { Card, Hyperlink, Icon, Button } from '@openedx/paragon';
-import { ArrowForward } from '@openedx/paragon/icons';
+import { Card, Hyperlink, Icon } from '@openedx/paragon';
+import {
+  ArrowForward, ExpandMore, ExpandLess, Event, Person, Search,
+} from '@openedx/paragon/icons';
 
 import { useInitializeLearnerHome } from 'data/hooks';
 import moreCoursesSVG from 'assets/more-courses-sidewidget.svg';
@@ -16,14 +18,53 @@ import './index.scss';
 
 export const arrowIcon = (<Icon className="mx-1" src={ArrowForward} />);
 
+// How many courses the panel lists
+const MAX_RECOMMENDATIONS = 5;
+
+// The panel's own words. The MFE translation files have no entries for them, so they are picked by
+// the page language here (Thai, otherwise English).
+const TEXTS = {
+  th: {
+    title: 'คอร์สแนะนำสำหรับคุณ',
+    related: 'เกี่ยวกับคอร์สที่คุณเรียน',
+    latest: 'คอร์สใหม่ล่าสุด',
+    selfPaced: 'เรียนได้ตามสะดวก',
+    instructorLed: 'เรียนตามกำหนดการ',
+    starts: 'เริ่ม',
+    noDescription: 'ดูรายละเอียดคอร์สและหัวข้อที่จะได้เรียน',
+    learnMore: 'ดูรายละเอียด',
+    explore: 'ค้นหาคอร์สทั้งหมด',
+    loading: 'กำลังโหลดคอร์สแนะนำ...',
+  },
+  en: {
+    title: 'Recommendations for you',
+    related: 'Related to your courses',
+    latest: 'Newest courses',
+    selfPaced: 'Self-paced',
+    instructorLed: 'Instructor-led',
+    starts: 'Starts',
+    noDescription: 'See what the course covers and how it runs.',
+    learnMore: 'Learn more',
+    explore: 'Explore courses',
+    loading: 'Loading recommended courses...',
+  },
+};
+
+const courseIdOf = (course) => course.id || course.course_id;
+const categoryOf = (number) => {
+  const match = String(number || '').match(/^[a-zA-Z]+/);
+  return match ? match[0].toLowerCase() : '';
+};
+
 export const LookingForChallengeWidget = () => {
-  const { formatMessage } = useIntl();
+  const { formatMessage, locale } = useIntl();
   const { data: learnerData } = useInitializeLearnerHome();
-  const [latestCourse, setLatestCourse] = useState(null);
-  const [recommendedCourse, setRecommendedCourse] = useState(null);
-  const [sourceEnrolledCourse, setSourceEnrolledCourse] = useState(null);
+  const [recommendations, setRecommendations] = useState([]);
+  const [hasRelated, setHasRelated] = useState(false);
+  const [openId, setOpenId] = useState(null);
   const [loading, setLoading] = useState(true);
 
+  const text = String(locale || '').toLowerCase().startsWith('th') ? TEXTS.th : TEXTS.en;
   const courseSearchUrl = learnerData?.platformSettings?.courseSearchUrl || '';
   const hyperlinkDestination = baseAppUrl(courseSearchUrl) || '';
 
@@ -31,81 +72,37 @@ export const LookingForChallengeWidget = () => {
     const fetchCourses = async () => {
       try {
         const client = getAuthenticatedHttpClient();
-        const response = await client.get(`${getConfig().LMS_BASE_URL}/api/courses/v1/courses/`);
+        const response = await client.get(`${getConfig().LMS_BASE_URL}/api/courses/v1/courses/?page_size=100`);
         const allCourses = response?.data?.results || [];
 
-        // 1. Get enrolled course IDs and categories
+        // Courses the learner is not enrolled in
         const enrolledCourses = learnerData?.courses || [];
         const enrolledIds = new Set();
-
         enrolledCourses.forEach(c => {
           const enrolledId = c?.courseRun?.courseId || c?.id || c?.course_id || c?.course?.id;
-          if (enrolledId) enrolledIds.add(enrolledId);
+          if (enrolledId) { enrolledIds.add(enrolledId); }
         });
-
-        // 2. Filter catalog to non-enrolled courses
         const nonEnrolled = allCourses.filter(
-          course => !enrolledIds.has(course.id) && !enrolledIds.has(course.course_id)
+          course => !enrolledIds.has(course.id) && !enrolledIds.has(course.course_id),
         );
 
-        // 3. Find SLOT 1: Latest Course
-        let latest = null;
-        if (nonEnrolled.length > 0) {
-          const sortedByDate = [...nonEnrolled].sort((a, b) => {
-            const dateA = a.start ? new Date(a.start).getTime() : 0;
-            const dateB = b.start ? new Date(b.start).getTime() : 0;
-            return dateB - dateA;
-          });
-          latest = sortedByDate[0];
-          setLatestCourse(latest);
-        }
+        // First the courses in the same category (letters at the start of the course number) as the
+        // learner's own courses, then the newest ones
+        const enrolledCategories = new Set(enrolledCourses
+          .map(e => categoryOf(e?.course?.number || e?.number || e?.courseRun?.number))
+          .filter(Boolean));
+        const byNewest = (a, b) => (b.start ? new Date(b.start).getTime() : 0)
+          - (a.start ? new Date(a.start).getTime() : 0);
+        const related = nonEnrolled.filter(c => enrolledCategories.has(categoryOf(c.number))).sort(byNewest);
+        const relatedIds = new Set(related.map(courseIdOf));
+        const others = nonEnrolled.filter(c => !relatedIds.has(courseIdOf(c))).sort(byNewest);
+        const list = [...related, ...others].slice(0, MAX_RECOMMENDATIONS);
 
-        // 4. Find SLOT 2: Category Match Recommendation
-        let recommended = null;
-        let sourceEnrolled = null;
-
-        for (const enrolled of enrolledCourses) {
-          const courseNum = enrolled?.course?.number || enrolled?.number || enrolled?.courseRun?.number;
-          if (!courseNum) continue;
-
-          const match = String(courseNum).match(/^[a-zA-Z]+/);
-          if (!match) continue;
-
-          const enrolledCat = match[0].toLowerCase();
-
-          // Find a matching course that is not enrolled and not the latest course
-          const categoryMatches = nonEnrolled.filter(course => {
-            if (latest && (course.id === latest.id || course.course_id === latest.course_id)) {
-              return false;
-            }
-            const cMatch = String(course.number || '').match(/^[a-zA-Z]+/);
-            const cCat = cMatch ? cMatch[0].toLowerCase() : '';
-            return cCat === enrolledCat;
-          });
-
-          if (categoryMatches.length > 0) {
-            sourceEnrolled = enrolled;
-            recommended = categoryMatches[Math.floor(Math.random() * categoryMatches.length)];
-            break;
-          }
-        }
-
-        // Fallback for Slot 2 if no category match is found
-        if (!recommended && nonEnrolled.length > 0) {
-          const remaining = nonEnrolled.filter(course => {
-            if (latest && (course.id === latest.id || course.course_id === latest.course_id)) {
-              return false;
-            }
-            return true;
-          });
-          if (remaining.length > 0) {
-            recommended = remaining[Math.floor(Math.random() * remaining.length)];
-          }
-        }
-
-        setRecommendedCourse(recommended);
-        setSourceEnrolledCourse(sourceEnrolled);
+        setRecommendations(list);
+        setHasRelated(related.length > 0);
+        setOpenId(list.length ? courseIdOf(list[0]) : null);
       } catch (err) {
+        // eslint-disable-next-line no-console
         console.error('Failed to fetch recommended courses:', err);
       } finally {
         setLoading(false);
@@ -119,17 +116,15 @@ export const LookingForChallengeWidget = () => {
 
   if (loading) {
     return (
-      <Card id="looking-for-challenge-widget" className="p-3 text-center border-light shadow-sm">
-        <Card.Body>
-          <div className="spinner-border spinner-border-sm text-primary mr-2" role="status" />
-          <span className="text-muted small">Loading recommended courses...</span>
-        </Card.Body>
-      </Card>
+      <div id="recommended-courses-widget" className="kku-reco kku-reco-loading">
+        <div className="spinner-border spinner-border-sm text-primary mr-2" role="status" />
+        <span className="text-muted small">{text.loading}</span>
+      </div>
     );
   }
 
-  // If there are no courses at all to recommend, show default fallback widget
-  if (!latestCourse && !recommendedCourse) {
+  // Nothing to recommend: the original "Looking for a new challenge?" card
+  if (!recommendations.length) {
     return (
       <Card orientation="horizontal" id="looking-for-challenge-widget">
         <Card.ImageCap
@@ -155,85 +150,58 @@ export const LookingForChallengeWidget = () => {
     );
   }
 
-  const renderCourseCard = (course) => {
-    const courseId = course.id || course.course_id;
+  const renderItem = (course) => {
+    const courseId = courseIdOf(course);
+    const isOpen = openId === courseId;
     const detailsUrl = baseAppUrl(`/courses/${courseId}/about`);
-    const imgUrl = course.media?.course_image?.uri 
-      ? baseAppUrl(course.media.course_image.uri)
-      : moreCoursesSVG;
-
+    const imgUrl = course.media?.course_image?.uri ? baseAppUrl(course.media.course_image.uri) : moreCoursesSVG;
+    const panelId = `kku-reco-${courseId.replace(/[^a-zA-Z0-9]/g, '-')}`;
     return (
-      <Card key={courseId} className="recommended-course-card shadow-sm border-light mb-3" style={{ position: 'relative' }}>
-        <Card.ImageCap 
-          src={imgUrl} 
-          srcAlt={course.name} 
-          style={{ width: '100%', height: 'auto', display: 'block' }}
-        />
-        <div className="badge badge-primary" style={{ position: 'absolute', top: '10px', left: '10px', fontSize: '0.75rem', padding: '4px 8px', backgroundColor: '#3b82f6', zIndex: 10 }}>
-          {course.org}
-        </div>
-        <Card.Body className="p-3">
-            <h4 className="card-title h5 mb-1 text-truncate" title={course.name} style={{ fontWeight: 'bold' }}>
-              {course.name}
-            </h4>
-            <p className="card-text text-muted mb-3" style={{ fontSize: '0.9rem' }}>
-              Course Code: {course.number}
-            </p>
-            <Button
-              variant="primary"
-              as="a"
-              href={detailsUrl}
-              size="sm"
-              className="w-100 d-flex justify-content-center align-items-center"
-              style={{ fontSize: '0.9rem', padding: '8px 12px' }}
-            >
-              View Details {arrowIcon}
-            </Button>
-          </Card.Body>
-      </Card>
+      <li key={courseId} className={`kku-reco-item${isOpen ? ' is-open' : ''}`}>
+        <button
+          type="button"
+          className="kku-reco-head"
+          aria-expanded={isOpen}
+          aria-controls={panelId}
+          onClick={() => setOpenId(isOpen ? null : courseId)}
+        >
+          <span className="kku-reco-thumb"><img src={imgUrl} alt="" /></span>
+          <span className="kku-reco-name">{course.name}</span>
+          <Icon className="kku-reco-chevron" src={isOpen ? ExpandLess : ExpandMore} />
+        </button>
+        {isOpen && (
+          <div className="kku-reco-body" id={panelId}>
+            <p className="kku-reco-desc">{course.short_description || text.noDescription}</p>
+            <div className="kku-reco-foot">
+              <div className="kku-reco-meta">
+                {course.start_display && (
+                  <span><Icon src={Event} />{text.starts} {course.start_display}</span>
+                )}
+                <span><Icon src={Person} />{course.pacing === 'self' ? text.selfPaced : text.instructorLed}</span>
+              </div>
+              <a className="btn btn-primary kku-reco-cta" href={detailsUrl}>{text.learnMore}</a>
+            </div>
+          </div>
+        )}
+      </li>
     );
   };
 
   return (
-    <div id="recommended-courses-widget" className="w-100">
-      
-      {/* SLOT 1: Latest Course */}
-      {latestCourse && (
-        <div className="mb-4">
-          <h3 className="h4 mb-2 font-weight-bold d-flex align-items-center" style={{ color: '#0f172a' }}>
-            <span style={{ display: 'inline-block', width: '8px', height: '8px', borderRadius: '50%', backgroundColor: '#22c55e', marginRight: '8px' }} />
-            New Course
-          </h3>
-          {renderCourseCard(latestCourse)}
-        </div>
-      )}
-
-      {/* SLOT 2: Category Match Recommendation */}
-      {recommendedCourse && (
-        <div className="mb-3">
-          <h3 className="h4 mb-2 font-weight-bold" style={{ color: '#0f172a', lineHeight: '1.4' }}>
-            <span style={{ display: 'inline-block', width: '8px', height: '8px', borderRadius: '50%', backgroundColor: '#3b82f6', marginRight: '8px' }} />
-            {sourceEnrolledCourse ? (
-              <>Since you are enrolled in <span style={{ color: '#3b82f6' }}>"{sourceEnrolledCourse.course?.courseName || sourceEnrolledCourse.name}"</span>, would you be interested in this course?</>
-            ) : (
-              <>Recommended for you</>
-            )}
-          </h3>
-          {renderCourseCard(recommendedCourse)}
-        </div>
-      )}
-
-      <div className="text-center mt-3">
-        <Hyperlink
-          variant="muted"
-          destination={hyperlinkDestination}
-          className="d-inline-flex align-items-center"
-          style={{ textDecoration: 'underline', fontSize: '0.95rem' }}
-        >
-          View all courses {arrowIcon}
-        </Hyperlink>
-      </div>
-    </div>
+    <section id="recommended-courses-widget" className="kku-reco" aria-labelledby="kku-reco-title">
+      <h3 id="kku-reco-title" className="kku-reco-title">{text.title}</h3>
+      <div className="kku-reco-pill">{hasRelated ? text.related : text.latest}</div>
+      <ul className="kku-reco-list">
+        {recommendations.map(renderItem)}
+      </ul>
+      <a
+        className="kku-reco-explore"
+        href={hyperlinkDestination}
+        onClick={findCoursesWidgetClicked(hyperlinkDestination)}
+      >
+        <Icon src={Search} />{text.explore}
+      </a>
+    </section>
   );
 };
 
