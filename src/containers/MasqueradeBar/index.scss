@@ -1,73 +1,120 @@
+// "View as" bar (staff only): one compact row in line with the page content, a white strip with a thin
+// line under it, a rounded field of a sensible width and the Submit button right after it in the
+// primary colour. It used to stretch the field to 768px, which pushed Submit off the screen on
+// tablet-sized windows.
 .masquerade-bar {
   display: flex;
-  align-items: flex-start;
-  padding: var(--pgn-spacing-spacer-3);
-  margin-bottom: var(--pgn-spacing-spacer-2);
+  align-items: center;
+  gap: 12px;
+  max-width: 1440px;
+  margin: 0 auto;
+  padding: 12px 24px;
 
   .masquerade-form-label {
-    padding: var(--pgn-spacing-spacer-2) var(--pgn-spacing-spacer-3);
-    display: flex;
+    display: inline-flex;
     align-items: center;
-    margin-bottom: 0;
+    gap: 8px;
+    margin: 0;
+    padding: 0;
     white-space: nowrap;
+    font-size: 14px;
+    font-weight: 600;
+    color: #4b5563;
 
-    &>.pgn__icon {
-      margin-right: var(--pgn-spacing-spacer-3);
+    & > .pgn__icon {
+      width: 20px;
+      height: 20px;
+      margin: 0;
+      color: var(--pgn-color-primary-base, #990000);
     }
   }
 
   .masquerade-form-input {
+    flex: 0 1 380px;
+    min-width: 0;
     margin-bottom: 0;
-    flex-grow: 1;
-    max-width: var(--pgn-size-breakpoint-md);
+
+    .form-control {
+      height: 40px;
+      border-radius: 10px;
+      border-color: #d0d5dd;
+      font-size: 14px;
+    }
+
+    .form-control:focus {
+      border-color: var(--pgn-color-primary-base, #990000);
+      box-shadow: 0 0 0 3px rgba(153, 0, 0, .12);
+    }
+  }
+
+  .btn {
+    flex: 0 0 auto;
+    height: 40px;
+    margin: 0 !important;
+    padding: 0 18px;
+    border-radius: 10px;
+    font-weight: 600;
+    background-color: var(--pgn-color-primary-base, #990000);
+    border-color: var(--pgn-color-primary-base, #990000);
+    color: #fff;
+
+    &:disabled,
+    &.disabled {
+      opacity: .45;
+    }
   }
 
   .masquerade-chip {
-    padding: var(--pgn-spacing-spacer-2) var(--pgn-spacing-spacer-3);
-    font-size: var(--pgn-typography-font-size-base);
+    padding: 6px 12px;
+    border-radius: 999px;
+    font-size: 14px;
   }
 }
 
-@media (--pgn-size-breakpoint-max-width-md) {
-  .masquerade-bar {
-    margin: auto;
-    padding: var(--pgn-spacing-spacer-3) var(--pgn-spacing-spacer-4);
+// The strip behind the bar
+.masquerade-bar-wrap {
+  background: #fff;
+  border-bottom: 1px solid #e7e9ee;
+}
+
+[data-paragon-theme-variant='dark'] {
+  .masquerade-bar-wrap {
+    background: #2b2d31;
+    border-bottom-color: rgba(255, 255, 255, .1);
+  }
+
+  .masquerade-bar .masquerade-form-label {
+    color: #d1d5db;
+
+    & > .pgn__icon {
+      color: #aec7f6;
+    }
+  }
+
+  .masquerade-bar .btn {
+    background-color: #aec7f6;
+    border-color: #aec7f6;
+    color: #112f6b;
   }
 }
 
-// Phones: tight spacing so the username field keeps a usable width next to the small input and
-// button that index.jsx renders below the same width (breakpoints.small.maxWidth).
-// A plain media query on purpose: this build leaves the --pgn-size-breakpoint-* custom media
-// above uncompiled, so browsers skip that block.
-@media (max-width: 767.98px) {
+// Phones: the label keeps only its icon, the field takes the rest of the row
+@media (max-width: 575.98px) {
   .masquerade-bar {
-    gap: var(--pgn-spacing-spacer-2);
-    margin: auto;
-    // More room on top: the input's label floats up over its top border while typing, and with
-    // less than this it ran into the header above the bar.
-    padding: 1.25rem 0.375rem var(--pgn-spacing-spacer-2);
+    gap: 8px;
+    padding: 10px 12px;
 
     .masquerade-form-label {
-      min-height: 2.25rem; // height of a small Paragon input, keeps the label centred on it
-      margin-right: 0;
-      padding: 0;
-      font-size: 0.875rem;
-
-      &>.pgn__icon {
-        width: 1.25rem;
-        height: 1.25rem;
-        margin-right: var(--pgn-spacing-spacer-1);
-      }
+      font-size: 0;
+      gap: 0;
     }
 
     .masquerade-form-input {
-      min-width: 0;
+      flex: 1 1 auto;
     }
 
-    .masquerade-chip {
-      min-width: 0;
-      padding: var(--pgn-spacing-spacer-1) var(--pgn-spacing-spacer-2);
-      font-size: 0.875rem;
+    .btn {
+      padding: 0 14px;
     }
   }
 }

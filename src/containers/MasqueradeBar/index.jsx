@@ -56,7 +56,7 @@ export const MasqueradeBar = () => {
   if (!canMasquerade) { return null; }
 
   return (
-    <div className="w-100 shadow-sm px-2">
+    <div className="w-100 masquerade-bar-wrap">
       <Form className="masquerade-bar w-100">
         {isMasquerading ? (
           <>
