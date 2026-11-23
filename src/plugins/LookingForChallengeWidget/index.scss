@@ -5,7 +5,7 @@
   }
 }
 
-// "Recommendations for you": a tinted panel with a title, a pill saying why these courses, a list of
+// "Recommendations for you": a tinted panel with a title, a line saying why these courses, a list of
 // courses that open one at a time, and a link to the full catalog.
 .kku-reco {
   background: #f6eeee;
@@ -24,15 +24,13 @@
     margin: 0 0 10px;
   }
 
-  .kku-reco-pill {
-    display: inline-block;
-    background: var(--pgn-color-primary-base, #990000);
-    color: #fff;
-    font-size: 13px;
-    font-weight: 600;
-    border-radius: 999px;
-    padding: 4px 14px;
-    margin-bottom: 18px;
+  // Why these courses: a plain line, not a pill that reads like a button
+  .kku-reco-reason {
+    font-size: 14px;
+    line-height: 1.5;
+    color: #4b5563;
+    margin: 0 auto 18px;
+    max-width: 32em;
   }
 
   .kku-reco-list {
@@ -192,9 +190,8 @@
     color: #f8f8f8;
   }
 
-  .kku-reco-pill {
-    background: #aec7f6;
-    color: #112f6b;
+  .kku-reco-reason {
+    color: #c3c8cf;
   }
 
   .kku-reco-item {

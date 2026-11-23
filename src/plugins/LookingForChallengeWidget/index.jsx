@@ -26,8 +26,9 @@ const MAX_RECOMMENDATIONS = 5;
 const TEXTS = {
   th: {
     title: 'คอร์สแนะนำสำหรับคุณ',
-    related: 'เกี่ยวกับคอร์สที่คุณเรียน',
-    latest: 'คอร์สใหม่ล่าสุด',
+    related: 'จากหมวดที่คุณเรียน: {cats}',
+    plusLatest: ' และคอร์สใหม่ล่าสุด',
+    latest: 'คอร์สใหม่ล่าสุดที่เปิดให้เรียน',
     selfPaced: 'เรียนได้ตามสะดวก',
     instructorLed: 'เรียนตามกำหนดการ',
     starts: 'เริ่ม',
@@ -38,8 +39,9 @@ const TEXTS = {
   },
   en: {
     title: 'Recommendations for you',
-    related: 'Related to your courses',
-    latest: 'Newest courses',
+    related: 'Based on what you study: {cats}',
+    plusLatest: ', and the newest courses',
+    latest: 'The newest courses open for enrollment',
     selfPaced: 'Self-paced',
     instructorLed: 'Instructor-led',
     starts: 'Starts',
@@ -51,16 +53,24 @@ const TEXTS = {
 };
 
 const courseIdOf = (course) => course.id || course.course_id;
-const categoryOf = (number) => {
-  const match = String(number || '').match(/^[a-zA-Z]+/);
-  return match ? match[0].toLowerCase() : '';
+
+// Course categories: the Studio taxonomy "หมวดรายวิชา", served by the LMS (kku_theme) as
+// { tags: { courseId: [category] }, en: { category: English name } }. The letters of the course
+// number were used before, but every KKU number starts with "KA", so every course looked related.
+const fetchCategories = async () => {
+  try {
+    const response = await fetch(`${getConfig().LMS_BASE_URL}/kku/course-categories.json`);
+    return response.ok ? await response.json() : { tags: {}, en: {} };
+  } catch (err) {
+    return { tags: {}, en: {} };
+  }
 };
 
 export const LookingForChallengeWidget = () => {
   const { formatMessage, locale } = useIntl();
   const { data: learnerData } = useInitializeLearnerHome();
   const [recommendations, setRecommendations] = useState([]);
-  const [hasRelated, setHasRelated] = useState(false);
+  const [reason, setReason] = useState('');
   const [openId, setOpenId] = useState(null);
   const [loading, setLoading] = useState(true);
 
@@ -72,8 +82,15 @@ export const LookingForChallengeWidget = () => {
     const fetchCourses = async () => {
       try {
         const client = getAuthenticatedHttpClient();
-        const response = await client.get(`${getConfig().LMS_BASE_URL}/api/courses/v1/courses/?page_size=100`);
+        const [response, categories] = await Promise.all([
+          client.get(`${getConfig().LMS_BASE_URL}/api/courses/v1/courses/?page_size=100`),
+          fetchCategories(),
+        ]);
         const allCourses = response?.data?.results || [];
+        const tagsByLowerId = {};
+        Object.entries(categories.tags || {}).forEach(([id, tags]) => { tagsByLowerId[id.toLowerCase()] = tags; });
+        const categoriesOf = (id) => tagsByLowerId[String(id || '').toLowerCase()] || [];
+        const nameOf = (cat) => (text === TEXTS.th ? cat : ((categories.en || {})[cat] || cat));
 
         // Courses the learner is not enrolled in
         const enrolledCourses = learnerData?.courses || [];
@@ -86,20 +103,30 @@ export const LookingForChallengeWidget = () => {
           course => !enrolledIds.has(course.id) && !enrolledIds.has(course.course_id),
         );
 
-        // First the courses in the same category (letters at the start of the course number) as the
-        // learner's own courses, then the newest ones
-        const enrolledCategories = new Set(enrolledCourses
-          .map(e => categoryOf(e?.course?.number || e?.number || e?.courseRun?.number))
-          .filter(Boolean));
+        // First the courses sharing the most categories with the learner's own courses, then the newest
+        const enrolledCategories = new Set();
+        enrolledIds.forEach(id => categoriesOf(id).forEach(cat => enrolledCategories.add(cat)));
+        const shared = (course) => categoriesOf(courseIdOf(course)).filter(cat => enrolledCategories.has(cat));
         const byNewest = (a, b) => (b.start ? new Date(b.start).getTime() : 0)
           - (a.start ? new Date(a.start).getTime() : 0);
-        const related = nonEnrolled.filter(c => enrolledCategories.has(categoryOf(c.number))).sort(byNewest);
+        const related = nonEnrolled.filter(c => shared(c).length)
+          .sort((a, b) => shared(b).length - shared(a).length || byNewest(a, b));
         const relatedIds = new Set(related.map(courseIdOf));
         const others = nonEnrolled.filter(c => !relatedIds.has(courseIdOf(c))).sort(byNewest);
         const list = [...related, ...others].slice(0, MAX_RECOMMENDATIONS);
 
+        // Why these courses: the categories they share with the learner's, in the page language
+        const shownCategories = [];
+        list.forEach(c => shared(c).forEach(cat => {
+          if (!shownCategories.includes(cat)) { shownCategories.push(cat); }
+        }));
+        const relatedShown = list.filter(c => shared(c).length).length;
+        setReason(shownCategories.length
+          ? text.related.replace('{cats}', shownCategories.slice(0, 3).map(nameOf).join(' · '))
+            + (relatedShown < list.length ? text.plusLatest : '')
+          : text.latest);
+
         setRecommendations(list);
-        setHasRelated(related.length > 0);
         setOpenId(list.length ? courseIdOf(list[0]) : null);
       } catch (err) {
         // eslint-disable-next-line no-console
@@ -112,7 +139,7 @@ export const LookingForChallengeWidget = () => {
     if (learnerData) {
       fetchCourses();
     }
-  }, [learnerData]);
+  }, [learnerData, text]);
 
   if (loading) {
     return (
@@ -190,7 +217,7 @@ export const LookingForChallengeWidget = () => {
   return (
     <section id="recommended-courses-widget" className="kku-reco" aria-labelledby="kku-reco-title">
       <h3 id="kku-reco-title" className="kku-reco-title">{text.title}</h3>
-      <div className="kku-reco-pill">{hasRelated ? text.related : text.latest}</div>
+      <p className="kku-reco-reason">{reason}</p>
       <ul className="kku-reco-list">
         {recommendations.map(renderItem)}
       </ul>
