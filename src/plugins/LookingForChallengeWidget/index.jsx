@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 
 import { getAuthenticatedHttpClient } from '@edx/frontend-platform/auth';
 import { getConfig } from '@edx/frontend-platform';
@@ -22,7 +22,8 @@ export const arrowIcon = (<Icon className="mx-1" src={ArrowForward} />);
 const MAX_RECOMMENDATIONS = 5;
 
 // The panel's own words. The MFE translation files have no entries for them, so they are picked by
-// the page language here (Thai, otherwise English).
+// the page language here: Thai, otherwise English run through window.kkuTr (the KKU texts in the other
+// languages of the language menu, loaded by the kku_theme Tutor plugin; English when it is missing).
 const TEXTS = {
   th: {
     title: 'คอร์สแนะนำสำหรับคุณ',
@@ -74,7 +75,10 @@ export const LookingForChallengeWidget = () => {
   const [openId, setOpenId] = useState(null);
   const [loading, setLoading] = useState(true);
 
-  const text = String(locale || '').toLowerCase().startsWith('th') ? TEXTS.th : TEXTS.en;
+  const isThai = String(locale || '').toLowerCase().startsWith('th');
+  const kkuTr = (x) => ((typeof window !== 'undefined' && window.kkuTr) ? window.kkuTr(x, locale) : x);
+  // One object per language, so the effect below (which depends on it) does not run on every render
+  const text = useMemo(() => (isThai ? TEXTS.th : kkuTr(TEXTS.en)), [isThai, locale]); // eslint-disable-line react-hooks/exhaustive-deps
   const courseSearchUrl = learnerData?.platformSettings?.courseSearchUrl || '';
   const hyperlinkDestination = baseAppUrl(courseSearchUrl) || '';
 
@@ -90,7 +94,7 @@ export const LookingForChallengeWidget = () => {
         const tagsByLowerId = {};
         Object.entries(categories.tags || {}).forEach(([id, tags]) => { tagsByLowerId[id.toLowerCase()] = tags; });
         const categoriesOf = (id) => tagsByLowerId[String(id || '').toLowerCase()] || [];
-        const nameOf = (cat) => (text === TEXTS.th ? cat : ((categories.en || {})[cat] || cat));
+        const nameOf = (cat) => (isThai ? cat : kkuTr((categories.en || {})[cat] || cat));
 
         // Courses the learner is not enrolled in
         const enrolledCourses = learnerData?.courses || [];
